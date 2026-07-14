@@ -6,6 +6,8 @@ using LibraryManagement.API.Repositories.Interfaces;
 using LibraryManagement.API.Services.Implementations;
 using LibraryManagement.API.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Hangfire;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -22,6 +24,15 @@ builder.Services.AddDbContext<LibraryDbContext>(options =>
 
 // AutoMapper
 builder.Services.AddAutoMapper(typeof(MappingProfile));
+// Hangfire
+builder.Services.AddHangfire(config => config
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UseSqlServerStorage(builder.Configuration.GetConnectionString("DefaultConnection")));
+
+builder.Services.AddHangfireServer();
+builder.Services.AddScoped<LibraryJobService>();
 
 // Repository katmani (Dependency Injection)
 builder.Services.AddScoped<IBookRepository, BookRepository>();
@@ -34,7 +45,12 @@ builder.Services.AddScoped<IAuthorService, AuthorService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 
 var app = builder.Build();
+app.UseHangfireDashboard("/hangfire");
 
+RecurringJob.AddOrUpdate<LibraryJobService>(
+    "stok-kontrolu",
+    service => service.StokKontrolu(),
+    "*/15 * * * *");
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
